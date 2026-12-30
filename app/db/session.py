@@ -1,5 +1,9 @@
+import asyncio
 from collections.abc import AsyncIterator
+from pathlib import Path
 
+from alembic import command
+from alembic.config import Config
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
     AsyncSession,
@@ -13,6 +17,12 @@ from app.db.models import Base
 
 _engine: AsyncEngine | None = None
 _session_factory: async_sessionmaker[AsyncSession] | None = None
+
+
+def _apply_migrations() -> None:
+    backend_dir = Path(__file__).resolve().parents[2]
+    alembic_config = Config(str(backend_dir / "alembic.ini"))
+    command.upgrade(alembic_config, "head")
 
 
 def get_engine() -> AsyncEngine:
@@ -39,6 +49,7 @@ async def get_db() -> AsyncIterator[AsyncSession]:
 
 
 async def initialize_database() -> None:
+    await asyncio.to_thread(_apply_migrations)
     engine = get_engine()
     async with engine.begin() as connection:
         await connection.run_sync(Base.metadata.create_all)
