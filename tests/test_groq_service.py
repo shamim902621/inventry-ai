@@ -91,6 +91,45 @@ def test_groq_rate_limit_is_logged_and_returned_without_api_key(monkeypatch, cap
     assert "request-123" in caplog.text
 
 
+def test_groq_payload_limit_has_safe_diagnostic(monkeypatch, caplog) -> None:
+    monkeypatch.setenv("GROQ_API_KEY", "test-groq-key")
+
+    def handle_request(_request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            413,
+            headers={"x-request-id": "request-413"},
+            json={
+                "error": {
+                    "message": "request too large",
+                    "type": "request_too_large",
+                    "code": "request_too_large",
+                },
+            },
+        )
+
+    original_async_client = httpx.AsyncClient
+
+    def mock_async_client(*args, **kwargs) -> httpx.AsyncClient:
+        kwargs["transport"] = httpx.MockTransport(handle_request)
+        return original_async_client(*args, **kwargs)
+
+    monkeypatch.setattr(groq_service.httpx, "AsyncClient", mock_async_client)
+    caplog.set_level(logging.ERROR, logger="app.ai.groq_service")
+
+    with pytest.raises(AIProviderError, match="prompt.*too large") as exc_info:
+        asyncio.run(
+            groq_service.generate_agent_completion(
+                "system",
+                json.dumps({"query": "compare inventory", "records": []}),
+            )
+        )
+
+    assert exc_info.value.status_code == 413
+    assert "request_bytes=" in caplog.text
+    assert "request-413" in caplog.text
+    assert "test-groq-key" not in caplog.text
+
+
 def test_missing_groq_api_key_fails_before_network_request(monkeypatch) -> None:
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
 

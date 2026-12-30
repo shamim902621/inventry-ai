@@ -22,7 +22,7 @@ TEST_QUESTIONS = [
     ),
     ("What products need immediate replenishment?", {"inventory"}),
     (
-        "Compare Oracle PO quantities with ASAP inventory.",
+        "Compare Oracle purchase orders with ASAP inventory",
         {"inventory", "procurement", "analysis"},
     ),
     ("Give me a supply-chain risk summary.", {"inventory", "procurement", "analysis"}),

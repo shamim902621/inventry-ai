@@ -1,3 +1,4 @@
+import json as json_module
 import logging
 import os
 import re
@@ -121,6 +122,12 @@ def _upstream_error(response: httpx.Response, operation: str, api_key: str) -> A
         return AIProviderError(
             "Groq rejected the request. Check the configured model and request settings."
         )
+    if status_code == 413:
+        return AIProviderError(
+            "Groq rejected a prompt that was too large. Start a new conversation "
+            "or narrow the question.",
+            status_code=413,
+        )
     return AIProviderError(f"Groq request failed with HTTP {status_code}.")
 
 
@@ -157,6 +164,15 @@ async def _post(
         raise AIProviderError("Could not connect to Groq. Check the backend network and try again.") from exc
 
     if response.is_error:
+        if response.status_code == 413 and json is not None:
+            request_size = len(
+                json_module.dumps(json, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+            )
+            logger.error(
+                "Groq request rejected as too large operation=%s request_bytes=%d",
+                operation,
+                request_size,
+            )
         raise _upstream_error(response, operation, api_key)
     return response
 

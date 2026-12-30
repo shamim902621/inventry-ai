@@ -37,6 +37,7 @@ from app.ai.groq_service import AIProviderError, generate_agent_completion
 
 
 logger = logging.getLogger(__name__)
+_AGENT_DATA_LIMIT = 20
 
 ORCHESTRATOR_PROMPT = """You are Jonah's Orchestrator Agent.
 Classify the request and choose only necessary specialist agents. Return a JSON object:
@@ -320,9 +321,12 @@ async def data_agent(state: AgentState) -> dict[str, Any]:
         query = state["user_query"].casefold()
 
         if "inventory" in specialist_names:
-            inventory = await get_asap_inventory(warehouse=plan["warehouse"])
+            inventory = await get_asap_inventory(
+                warehouse=plan["warehouse"],
+                limit=_AGENT_DATA_LIMIT,
+            )
             asap_data["inventory"] = inventory
-            products = await get_oracle_products()
+            products = await get_oracle_products(limit=_AGENT_DATA_LIMIT)
             oracle_data["products"] = products
             tool_calls.append({
                 "tool": "get_asap_inventory",
@@ -340,6 +344,7 @@ async def data_agent(state: AgentState) -> dict[str, Any]:
             orders = await get_purchase_orders(
                 status=status,
                 po_number=plan["po_number"],
+                limit=_AGENT_DATA_LIMIT,
             )
             oracle_data["purchase_orders"] = orders
             tool_calls.append({
@@ -348,7 +353,7 @@ async def data_agent(state: AgentState) -> dict[str, Any]:
                 "records": len(orders),
             })
             if any(term in query for term in ("supplier", "performance", "follow up", "follow-up")):
-                suppliers = await get_oracle_suppliers()
+                suppliers = await get_oracle_suppliers(limit=_AGENT_DATA_LIMIT)
                 oracle_data["suppliers"] = suppliers
                 tool_calls.append({
                     "tool": "get_oracle_suppliers",
@@ -356,7 +361,10 @@ async def data_agent(state: AgentState) -> dict[str, Any]:
                     "records": len(suppliers),
                 })
             if any(term in query for term in ("shipment", "delivery", "arrive", "eta")):
-                shipments = await get_asap_shipments(status=plan["shipment_status"])
+                shipments = await get_asap_shipments(
+                    status=plan["shipment_status"],
+                    limit=_AGENT_DATA_LIMIT,
+                )
                 asap_data["shipments"] = shipments
                 tool_calls.append({
                     "tool": "get_asap_shipments",
@@ -382,7 +390,7 @@ async def data_agent(state: AgentState) -> dict[str, Any]:
                         "records": len(products),
                     })
         elif "product" in query and "inventory" not in specialist_names:
-            products = await get_oracle_products()
+            products = await get_oracle_products(limit=_AGENT_DATA_LIMIT)
             oracle_data["products"] = products
             tool_calls.append({
                 "tool": "get_oracle_products",
@@ -420,7 +428,10 @@ async def inventory_agent(state: AgentState) -> dict[str, Any]:
         tool_calls: list[dict[str, object]] = []
         results: dict[str, Any] = {}
         if any(term in query for term in ("reorder", "replenish", "immediate")):
-            rows = await get_reorder_recommendations(warehouse)
+            rows = await get_reorder_recommendations(
+                warehouse,
+                limit=_AGENT_DATA_LIMIT,
+            )
             results["reorder_recommendations"] = rows
             tool_calls.append({
                 "tool": "get_reorder_recommendations",
@@ -428,7 +439,10 @@ async def inventory_agent(state: AgentState) -> dict[str, Any]:
                 "records": len(rows),
             })
         elif any(term in query for term in ("low stock", "low-stock", "shortage", "risk")):
-            rows = await get_low_stock_products(warehouse)
+            rows = await get_low_stock_products(
+                warehouse,
+                limit=_AGENT_DATA_LIMIT,
+            )
             results["low_stock_products"] = rows
             tool_calls.append({
                 "tool": "get_low_stock_products",
@@ -436,7 +450,10 @@ async def inventory_agent(state: AgentState) -> dict[str, Any]:
                 "records": len(rows),
             })
         else:
-            rows = await get_warehouse_inventory_records(warehouse)
+            rows = await get_warehouse_inventory_records(
+                warehouse,
+                limit=_AGENT_DATA_LIMIT,
+            )
             results["warehouse_inventory"] = rows
             tool_calls.append({
                 "tool": "get_warehouse_inventory",
@@ -482,7 +499,10 @@ async def procurement_agent(state: AgentState) -> dict[str, Any]:
             })
         elif any(term in query for term in ("shipment", "delivery", "eta")):
             status = "delayed" if "delayed" in query else None
-            shipments = await get_shipment_status(status=status)
+            shipments = await get_shipment_status(
+                status=status,
+                limit=_AGENT_DATA_LIMIT,
+            )
             results["shipments"] = shipments
             tool_calls.append({
                 "tool": "get_shipment_status",
@@ -490,7 +510,7 @@ async def procurement_agent(state: AgentState) -> dict[str, Any]:
                 "records": len(shipments),
             })
         elif any(term in query for term in ("delayed", "late", "follow up", "follow-up", "risk")):
-            orders = await get_delayed_purchase_orders()
+            orders = await get_delayed_purchase_orders(limit=_AGENT_DATA_LIMIT)
             results["delayed_purchase_orders"] = orders
             tool_calls.append({
                 "tool": "get_delayed_purchase_orders",
@@ -498,7 +518,7 @@ async def procurement_agent(state: AgentState) -> dict[str, Any]:
                 "records": len(orders),
             })
         else:
-            orders = await get_purchase_orders()
+            orders = await get_purchase_orders(limit=_AGENT_DATA_LIMIT)
             results["purchase_orders"] = orders
             tool_calls.append({
                 "tool": "get_purchase_orders",
@@ -507,7 +527,7 @@ async def procurement_agent(state: AgentState) -> dict[str, Any]:
             })
 
         if any(term in query for term in ("supplier", "follow up", "follow-up", "performance")):
-            suppliers = await get_supplier_performance()
+            suppliers = await get_supplier_performance(limit=_AGENT_DATA_LIMIT)
             results["supplier_performance"] = suppliers
             tool_calls.append({
                 "tool": "get_supplier_performance",

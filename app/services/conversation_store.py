@@ -14,6 +14,20 @@ from app.db.session import get_session_factory
 
 logger = logging.getLogger(__name__)
 
+MAX_CONTEXT_MESSAGES = 8
+MAX_CONTEXT_MESSAGE_CHARS = 1200
+
+
+def _trim_context_message(content: str) -> str:
+    if len(content) <= MAX_CONTEXT_MESSAGE_CHARS:
+        return content
+    marker = "\n[Earlier message content shortened]\n"
+    half_length = (MAX_CONTEXT_MESSAGE_CHARS - len(marker)) // 2
+    return (
+        f"{content[:half_length]}{marker}"
+        f"{content[-half_length:]}"
+    )
+
 
 class ConversationNotFound(Exception):
     pass
@@ -52,11 +66,14 @@ class ConversationStore:
                     select(ConversationMessage)
                     .where(ConversationMessage.conversation_id == conversation_id)
                     .order_by(ConversationMessage.created_at.desc())
-                    .limit(20)
+                    .limit(MAX_CONTEXT_MESSAGES)
                 )
                 previous = list(reversed(result.all()))
                 history = [
-                    {"role": item.role, "content": item.content}
+                    {
+                        "role": item.role,
+                        "content": _trim_context_message(item.content),
+                    }
                     for item in previous
                 ]
 
